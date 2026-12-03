@@ -1,0 +1,45 @@
+name: Sync upstream main
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [downstream]
+    paths:
+      - .github/workflows/sync-upstream.yml
+      - ci/fork-sync/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: remnawave-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'dirtyjimmy-alt/frontend' && github.ref == 'refs/heads/downstream'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan the merge in Dagger
+        uses: dagger/dagger-for-github@27b130bf0f79a7f6fbbbe0fbca6760dc9bb40a77 # v8.4.1
+        with:
+          version: '0.21.12'
+          shell: |
+            container |
+              from alpine/git:v2.49.1@sha256:c0280cf9572316299b08544065d3bf35db65043d5e3963982ec50647d2746e26 |
+              with-file /ci/plan.sh ./ci/fork-sync/plan.sh |
+              with-env-variable SYNC_RUN ${{ github.run_id }}-${{ github.run_attempt }} |
+              with-exec -- sh /ci/plan.sh https://github.com/remnawave/frontend.git https://github.com/dirtyjimmy-alt/frontend.git /out |
+              directory /out |
+              export ./.fork-sync-result
+
+      - name: Publish branch updates
+        env:
+          FORK_WRITE_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+        run: sh ci/fork-sync/publish.sh .fork-sync-result https://github.com/dirtyjimmy-alt/frontend.git

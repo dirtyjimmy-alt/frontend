@@ -1,12 +1,11 @@
 name: Sync translations from Crowdin
 
 on:
-  schedule:
-    - cron: '0 * * * *'
   workflow_dispatch:
 
 jobs:
   synchronize-with-crowdin:
+    if: github.repository == 'remnawave/frontend'
     runs-on: ubuntu-latest
 
     steps:
